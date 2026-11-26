@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stromstärke und Spannung – Simulation</title>
+<!--
+  Simulation zum Arbeitsblatt "Stromstärke und Spannung" (Physik Klasse 10, Anschluss an "Elektrische Ladung"):
+  sieben Stationen – Strom, Stromstärke, Spannung, Wassermodell, Kettenmodell, Modelle vergleichen, Strom-Spiel. Eine Datei, läuft offline (auch über GitHub Pages / QR-Code auf dem Handy).
+-->
+<style>
+  :root {
+    --hg: #ffffff; --flaeche: #f4f6f9; --rand: #d5dbe3; --text: #1b2430; --text2: #5a6675;
+    --akzent: #1f5c99; --nord: #d32f2f; --sued: #388e3c;
+    --fehler: #c62828; --gut: #2e7d32; --minus: #1565C0; --plus: #D32F2F;
+    --schrift: system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--flaeche); color: var(--text); font-family: var(--schrift); font-size: 1rem; line-height: 1.4; }
+  body.gross { font-size: 1.25rem; }
+  header { display: flex; align-items: center; gap: .8em; padding: .5em 1em; background: var(--akzent); color: #fff; flex-wrap: wrap; }
+  header h1 { font-size: 1.3em; margin: 0; font-weight: 600; flex: 1 1 auto; }
+  header button { background: rgba(255,255,255,.15); color: #fff; border-color: rgba(255,255,255,.4); }
+  header button.aktiv { background: rgba(255,255,255,.35); color: #fff; outline-color: #fff; }
+  main { display: grid; gap: .8em; padding: .8em; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+         grid-template-areas: "tabs tabs" "szene steuer" "info info"; }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0,1fr); padding: .5em;
+         grid-template-areas: "tabs" "szene" "steuer" "info"; } }
+  @media (max-width: 600px) { header h1 { font-size: 1.05em; } }
+  .karte { background: var(--hg); border: 1px solid var(--rand); border-radius: 10px; padding: .7em; min-width: 0; }
+  .karte h2 { font-size: 1.1em; margin: 0 0 .4em; }
+  #tabsKarte { grid-area: tabs; } #szeneKarte { grid-area: szene; } #steuerKarte { grid-area: steuer; } #infoKarte { grid-area: info; }
+  @media (min-width: 901px) { #szeneKarte { position: sticky; top: .5em; align-self: start; } }
+  canvas { display: block; width: 100%; touch-action: none; }
+  #szene { height: 62vh; min-height: 340px; max-height: 720px; }
+  @media (max-width: 900px) { #szene { height: 88vw; max-height: 64vh; min-height: 300px; } }
+  button { font: inherit; font-size: 1em; padding: .45em .9em; min-height: 2.6em; min-width: 2.6em; border-radius: 8px;
+           border: 1px solid var(--rand); background: var(--hg); color: var(--text); cursor: pointer; }
+  button:hover { border-color: var(--akzent); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.haupt { background: var(--akzent); color: #fff; border-color: var(--akzent); font-weight: 600; }
+  button.aktiv { outline: 3px solid var(--akzent); outline-offset: 1px; background: #e3edf8; }
+  .zeile { display: flex; flex-wrap: wrap; gap: .5em; align-items: center; }
+  #tabs { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  #tabs button { font-weight: 600; padding: .4em .3em; }
+  @media (max-width: 760px) { #tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); } #tabs button { font-size: .85em; } }
+  .regler label { display: block; font-weight: 600; margin-top: .4em; }
+  .regler .wert { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; height: 2.2em; accent-color: var(--akzent); }
+  .messwerte { display: grid; grid-template-columns: repeat(auto-fit, minmax(12em, 1fr)); gap: .3em .8em; margin: .6em 0;
+               font-variant-numeric: tabular-nums; }
+  .messwerte div { background: var(--flaeche); border-radius: 6px; padding: .3em .5em; }
+  .so { margin: .3em 0 .6em; padding: .45em .7em; background: #eef4fb; border-left: 5px solid var(--akzent); border-radius: 6px; }
+  .frage { border-top: 1px solid var(--rand); margin-top: .7em; padding-top: .5em; }
+  .satz { margin: .4em 0; line-height: 2; }
+  select.luecke { font: inherit; font-size: .95em; min-height: 2.1em; border: 2px solid var(--rand); border-radius: 6px;
+                  background: #fff; color: var(--text); max-width: 100%; }
+  .richtig { border-color: var(--gut) !important; background: #e8f5e9 !important; }
+  .falsch { border-color: var(--fehler) !important; background: #ffebee !important; }
+  .merk { margin-top: .6em; padding: .5em .7em; border: 2px solid var(--gut); border-radius: 8px; background: #f1f8f2; display: none; }
+  .merk.an { display: block; }
+  .klein { color: var(--text2); font-size: .85em; }
+  body.spielLauf #stSo, body.spielLauf .spKopf { display: none; }
+  .rot { color: var(--fehler); font-weight: 700; } .gruen { color: var(--gut); font-weight: 700; }
+  details summary { cursor: pointer; font-weight: 600; }
+  kbd { border: 1px solid var(--rand); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; font-size: .85em; background: var(--flaeche); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Stromstärke und Spannung</h1>
+  <button id="btnGross" title="Große Schrift für den Beamer (G)">Beamer-Ansicht</button>
+  <button id="btnVoll" title="Vollbild (F)">Vollbild</button>
+</header>
+<main>
+  <section class="karte" id="tabsKarte"><div class="zeile" id="tabs"></div></section>
+  <section class="karte" id="szeneKarte"><canvas id="szene" aria-label="Stromkreis mit Netzgerät, Lampe und Schalter"></canvas></section>
+  <section class="karte" id="steuerKarte">
+    <h2 id="stTitel"></h2>
+    <div class="so" id="stSo"></div>
+    <div id="stSteuer"></div>
+    <div class="messwerte" id="stMess"></div>
+    <div class="frage" id="stFrage"></div>
+    <div class="zeile" style="margin-top:.6em"><button id="btnWeiter">nächste Station ▶</button></div>
+  </section>
+  <section class="karte" id="infoKarte">
+    <details><summary>Was zeigt die Simulation? (für Lehrkräfte)</summary><div id="infoText"></div></details>
+    <p class="klein">Tastatur: <kbd>1</kbd>–<kbd>7</kbd> Station · <kbd>Leertaste</kbd> Schalter · <kbd>G</kbd> Beamer-Ansicht · <kbd>F</kbd> Vollbild ·
+      Gehört zum Arbeitsblatt „Stromstärke und Spannung“ (Physik, Klasse 10).</p>
+  </section>
+</main>
+
+<script>
+"use strict";
+/* ===================== BAUKASTEN ===================== */
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fs = px => Math.round(px * (document.body.classList.contains("gross") ? 1.15 : 1) * (szene.b < 520 ? 1.3 : 1));   // Handy: Schrift größer
+function fmt(x, stellen = 2, einheit = "") {
+  if (!isFinite(x)) return "–";
+  const s = x.toLocaleString("de-DE", { minimumFractionDigits: stellen, maximumFractionDigits: stellen });
+  return einheit ? s + " " + einheit : s;
+}
+function leinwand(canvas) {
+  const o = { canvas, ctx: canvas.getContext("2d"), b: 0, h: 0 };
+  const anp = () => { const r = canvas.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+    o.b = Math.max(1, r.width); o.h = Math.max(1, r.height);
+    canvas.width = Math.round(o.b * d); canvas.height = Math.round(o.h * d); o.ctx.setTransform(d, 0, 0, d, 0, 0); };
+  anp(); new ResizeObserver(anp).observe(canvas); return o;
+}
+function pfeil(ctx, x1, y1, x2, y2, farbe, breite = 3, spitze = 12) {
+  const w = Math.atan2(y2 - y1, x2 - x1), l = Math.hypot(x2 - x1, y2 - y1); if (l < 1) return;
+  const s = Math.min(spitze, l * 0.6);
+  ctx.save(); ctx.strokeStyle = ctx.fillStyle = farbe; ctx.lineWidth = breite; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2 - s * 0.7 * Math.cos(w), y2 - s * 0.7 * Math.sin(w)); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x2 - s * Math.cos(w - 0.4), y2 - s * Math.sin(w - 0.4));
+  ctx.lineTo(x2 - s * Math.cos(w + 0.4), y2 - s * Math.sin(w + 0.4)); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+function text(ctx, t, x, y, { farbe = "#1b2430", groesse = 14, aus = "center", fett = false, grund = "middle" } = {}) {
+  ctx.save(); ctx.font = `${fett ? "600 " : ""}${fs(groesse)}px ${css("--schrift")}`; ctx.fillStyle = farbe;
+  ctx.textAlign = aus; ctx.textBaseline = grund; ctx.fillText(t, x, y); ctx.restore();
+}
+const szene = leinwand($("szene"));
+
+/* ===================== STROMKREIS-MODELL ===================== */
+// Virtuelle Zeichenfläche 600 x 520, wird ins Canvas eingepasst.
+const X0 = 22, Y0 = 8, VB = 582, VH = 530;   // sichtbarer Ausschnitt
+// Weg der Elektronen (außen vom Minuspol über Schalter und Lampe zum Pluspol, innen durch das Netzgerät zurück)
+const WEG = [[350, 480], [520, 480], [520, 90], [80, 90], [80, 480], [250, 480], [350, 480]];
+const SEG = []; let LGES = 0;
+for (let i = 0; i < WEG.length - 1; i++) { const [x1, y1] = WEG[i], [x2, y2] = WEG[i + 1], l = Math.hypot(x2 - x1, y2 - y1);
+  SEG.push({ x1, y1, x2, y2, l, s0: LGES }); LGES += l; }
+const ABST = 20, NE = Math.round(LGES / ABST);          // 1640 / 20 = 82 Punkte
+const R_LAMPE = 20;                                       // Ohm (Modell: 6 V -> 0,3 A)
+const V_PRO_A = 200;                                      // Pixel pro Sekunde je Ampere (stark übertrieben)
+function punkt(s) { s = ((s % LGES) + LGES) % LGES;
+  for (const g of SEG) if (s <= g.s0 + g.l) { const t = (s - g.s0) / g.l; return [g.x1 + t * (g.x2 - g.x1), g.y1 + t * (g.y2 - g.y1), g]; }
+  return [WEG[0][0], WEG[0][1], SEG[0]]; }
+const IM_GERAET = s => { s = ((s % LGES) + LGES) % LGES; return s > SEG[5].s0; };
+// Zählstellen auf der oberen Leitung: A vor der Lampe (rechts), B hinter der Lampe (links)
+const S_A = SEG[2].s0 + (520 - 470), S_B = SEG[2].s0 + (520 - 130);
+
+const K = { U: 6, zu: false, lampen: 1, phase: 0, dreh: 0, zeit: 0, zaehlt: false, tZ: 0, nA: 0, nB: 0, gemessen: false };
+const strom = () => K.zu ? K.U / (R_LAMPE * K.lampen) : 0;
+const helligkeit = () => Math.min(1, (strom() / 0.3) ** 2);
+
+function zeichneKabel(ctx) {
+  ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.strokeStyle = "#8a6d3b"; ctx.lineWidth = 12; ctx.beginPath();
+  // sichtbarer Teil (ohne Weg im Netzgerät), Lücke am Schalter
+  ctx.moveTo(350, 480); ctx.lineTo(520, 480); ctx.lineTo(520, 310);
+  ctx.moveTo(520, 250); ctx.lineTo(520, 90); ctx.lineTo(80, 90); ctx.lineTo(80, 480); ctx.lineTo(250, 480); ctx.stroke();
+  ctx.strokeStyle = "#e8c98a"; ctx.lineWidth = 7; ctx.stroke(); ctx.restore();
+}
+function zeichneSchalter(ctx) {
+  ctx.save();
+  ctx.fillStyle = "#d7b98c"; ctx.strokeStyle = "#5a4a30"; ctx.lineWidth = 1.5;
+  ctx.fillRect(536, 235, 34, 90); ctx.strokeRect(536, 235, 34, 90);
+  ctx.fillStyle = "#c9a13b"; for (const y of [250, 310]) { ctx.beginPath(); ctx.arc(520, y, 7, 0, 7); ctx.fill(); ctx.stroke(); }
+  ctx.strokeStyle = "#333"; ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(520, 310);
+  if (K.zu) ctx.lineTo(520, 252); else ctx.lineTo(566, 262); ctx.stroke();
+  text(ctx, K.zu ? "Schalter zu" : "Schalter offen", 502, 280, { aus: "right", groesse: 13, fett: true, farbe: K.zu ? css("--gut") : css("--fehler") });
+  ctx.restore();
+}
+function zeichneLampe(ctx, x, y, h) {
+  ctx.save();
+  if (h > 0.01) { const g = ctx.createRadialGradient(x, y - 30, 4, x, y - 30, 40 + 50 * h);
+    g.addColorStop(0, `rgba(255,214,0,${0.75 * h})`); g.addColorStop(1, "rgba(255,214,0,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y - 30, 40 + 50 * h, 0, 7); ctx.fill(); }
+  ctx.fillStyle = "#9aa4b1"; ctx.strokeStyle = "#444"; ctx.lineWidth = 1.5;
+  ctx.fillRect(x - 30, y - 6, 60, 14); ctx.strokeRect(x - 30, y - 6, 60, 14);
+  ctx.fillStyle = "#b8b8b8"; ctx.fillRect(x - 10, y - 20, 20, 14); ctx.strokeRect(x - 10, y - 20, 20, 14);
+  const r = Math.round(238 + 17 * h), gg = Math.round(242 + 6 * h), b = Math.round(246 - 160 * h);
+  ctx.fillStyle = `rgb(${r},${gg},${b})`; ctx.beginPath(); ctx.arc(x, y - 40, 22, 0, 7); ctx.fill(); ctx.stroke();
+  if (strom() > 0.36) { ctx.save(); ctx.strokeStyle = css("--fehler"); ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y - 40, 27, 0, 7); ctx.stroke(); ctx.restore(); }
+  ctx.strokeStyle = h > 0.01 ? "#e65100" : "#777"; ctx.lineWidth = 2; ctx.beginPath();
+  ctx.moveTo(x - 6, y - 20); ctx.lineTo(x - 8, y - 40); for (let i = 0; i <= 4; i++) ctx.lineTo(x - 8 + i * 4, y - 40 - (i % 2 ? 5 : 0)); ctx.lineTo(x + 6, y - 20); ctx.stroke();
+  ctx.restore();
+}
+function lampenX() { return K.lampen === 1 ? [300] : K.lampen === 2 ? [210, 390] : [180, 300, 420]; }
+function zeichneNetzgeraet(ctx, antrieb) {
+  ctx.save();
+  ctx.fillStyle = "#cfd4da"; ctx.strokeStyle = "#333"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(200, 395, 200, 112, 8); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#111"; ctx.fillRect(214, 405, 96, 34);
+  text(ctx, fmt(K.U, 1, "V"), 262, 423, { farbe: "#5dff7a", groesse: 20, fett: true });
+  ctx.fillStyle = "#8c939b"; ctx.beginPath(); ctx.arc(360, 422, 15, 0, 7); ctx.fill(); ctx.stroke();
+  const w = -2.4 + 4.8 * K.U / 6; ctx.strokeStyle = "#222"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(360, 422);
+  ctx.lineTo(360 + 12 * Math.sin(w), 422 - 12 * Math.cos(w)); ctx.stroke();
+  if (antrieb && K.U > 0) { text(ctx, "Antrieb", 300, 449, { groesse: 11, farbe: "#5a6675" });
+    pfeil(ctx, 268, 463, 332, 463, css("--akzent"), 1.5 + K.U * 0.9, 9 + K.U * 1.2); }
+  for (const [x, f, z] of [[250, css("--plus"), "+"], [350, "#222", "−"]]) {
+    ctx.fillStyle = f; ctx.strokeStyle = "#111"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, 480, 9, 0, 7); ctx.fill(); ctx.stroke();
+    text(ctx, z, x, 498, { fett: true, groesse: 15 }); }
+  text(ctx, "Netzgerät", 300, 517, { groesse: 13, farbe: "#5a6675" });
+  ctx.restore();
+}
+function zeichneElektronen(ctx) {
+  for (let k = 0; k < NE; k++) { const s = K.phase + k * ABST; if (IM_GERAET(s)) continue;
+    const [x, y] = punkt(s); if (x === 520 && y > 256 && y < 304) continue;   // im Schalter
+    ctx.fillStyle = css("--minus"); ctx.beginPath(); ctx.arc(x, y, 6.5, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(x - 3.5, y); ctx.lineTo(x + 3.5, y); ctx.stroke(); }
+}
+function zeichneRichtung(ctx) {
+  if (strom() <= 0) return; const f = css("--minus");
+  pfeil(ctx, 548, 450, 548, 380, f, 2.5, 10); pfeil(ctx, 300 + 150, 58, 300 + 70, 58, f, 2.5, 10);
+  pfeil(ctx, 52, 160, 52, 230, f, 2.5, 10);
+}
+function zeichneStrommesser(ctx, verdeckt) {
+  const x = 80, y = 290; ctx.save();
+  ctx.fillStyle = "#fff"; ctx.strokeStyle = "#333"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 24, 0, 7); ctx.fill(); ctx.stroke();
+  text(ctx, "A", x, y + 1, { fett: true, groesse: 20 });
+  ctx.fillStyle = "#111"; ctx.fillRect(x + 32, y - 17, 92, 34);
+  text(ctx, verdeckt ? "? A" : fmt(strom(), 2, "A"), x + 78, y, { farbe: "#5dff7a", groesse: 18, fett: true });
+  text(ctx, "Strommesser", x + 78, y + 30, { groesse: 12, farbe: "#5a6675" }); ctx.restore();
+}
+function zeichneZaehlstellen(ctx) {
+  for (const [x, n, name] of [[470, K.nA, "A"], [130, K.nB, "B"]]) {
+    ctx.save(); ctx.strokeStyle = css("--fehler"); ctx.lineWidth = 2.5; ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(x, 66); ctx.lineTo(x, 116); ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.fillStyle = "#fff"; ctx.strokeStyle = css("--fehler"); ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(x - 40, 124, 80, 44, 6); ctx.fill(); ctx.stroke(); ctx.restore();
+    text(ctx, "Zählstelle " + name, x, 136, { groesse: 11, farbe: css("--fehler"), fett: true });
+    text(ctx, K.gemessen || K.zaehlt ? String(n) : "–", x, 155, { groesse: 18, fett: true });
+  }
+}
+function szeneZeichnen(opt) {
+  const { ctx, b, h } = szene; ctx.save(); ctx.clearRect(0, 0, b, h); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, b, h);
+  const k = Math.min(b / VB, h / VH); ctx.translate((b - VB * k) / 2, (h - VH * k) / 2); ctx.scale(k, k); ctx.translate(-X0, -Y0);
+  const modell = opt.modell || "strom";
+  if (modell === "wasser") wasserZeichnen(ctx, opt.vergleich);
+  else if (modell === "kette") ketteZeichnen(ctx, opt.vergleich);
+  else {
+    zeichneKabel(ctx);
+    const hl = helligkeit(); for (const x of lampenX()) zeichneLampe(ctx, x, 90, hl);
+    zeichneElektronen(ctx); zeichneSchalter(ctx); zeichneNetzgeraet(ctx, opt.antrieb);
+    if (opt.richtung) zeichneRichtung(ctx);
+    if (opt.messer || opt.verdeckt) zeichneStrommesser(ctx, opt.verdeckt);
+    if (opt.zaehlen) zeichneZaehlstellen(ctx);
+  }
+  ctx.restore();
+}
+/* ===================== MODELLE: Wasserkreislauf und Fahrradkette ===================== */
+// Beide Modelle nutzen denselben Weg und denselben Zustand K wie der Stromkreis:
+// Pumpstärke bzw. Kurbelkraft = Spannung, Wasser bzw. Kettenglieder = Elektronen, Wasserrad bzw. Bremse = Lampe.
+function entspricht(ctx, t, x, y, aus = "center") { text(ctx, "≙ " + t, x, y, { groesse: 12, farbe: css("--akzent"), aus, fett: true }); }
+function wegZeichnen(ctx, mitLuecke) {
+  ctx.beginPath(); ctx.moveTo(350, 480); ctx.lineTo(520, 480);
+  if (mitLuecke) { ctx.lineTo(520, 310); ctx.moveTo(520, 250); }
+  ctx.lineTo(520, 90); ctx.lineTo(80, 90); ctx.lineTo(80, 480); ctx.lineTo(250, 480);
+}
+function zeichneRohre(ctx) {
+  ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.strokeStyle = "#6f8aa3"; ctx.lineWidth = 20; wegZeichnen(ctx, false); ctx.stroke();
+  ctx.strokeStyle = "#d4ecfb"; ctx.lineWidth = 14; wegZeichnen(ctx, false); ctx.stroke(); ctx.restore();
+}
+function zeichneWasser(ctx) {
+  for (let k = 0; k < NE; k++) { const s = K.phase + k * ABST; if (IM_GERAET(s)) continue;
+    const [x, y] = punkt(s); if (!K.zu && x === 520 && y > 268 && y < 292) continue;
+    ctx.fillStyle = "#2f8fd8"; ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 7); ctx.fill(); }
+}
+function zeichneHahn(ctx, vergleich) {
+  const x = 520, y = 280; ctx.save();
+  ctx.fillStyle = "#b0bcc8"; ctx.strokeStyle = "#333"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(x, y, 17, 0, 7); ctx.fill(); ctx.stroke();
+  if (!K.zu) { ctx.fillStyle = css("--fehler"); ctx.fillRect(x - 9, y - 4, 18, 8); }
+  ctx.strokeStyle = "#333"; ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.beginPath();
+  if (K.zu) { ctx.moveTo(x, y); ctx.lineTo(x + 34, y - 2); } else { ctx.moveTo(x, y); ctx.lineTo(x + 26, y - 24); }
+  ctx.stroke(); ctx.fillStyle = "#c62828"; ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill();
+  text(ctx, K.zu ? "Hahn offen" : "Hahn zu", 498, 280, { aus: "right", groesse: 13, fett: true, farbe: K.zu ? css("--gut") : css("--fehler") });
+  if (vergleich) entspricht(ctx, "Schalter", 498, 298, "right");
+  ctx.restore();
+}
+function zeichneWasserrad(ctx, x, y) {
+  ctx.save(); const r = 30;
+  ctx.fillStyle = "#e6f3fc"; ctx.strokeStyle = "#456"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y - 4, r + 4, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.translate(x, y - 4); ctx.rotate(-K.dreh);
+  ctx.strokeStyle = "#7a4e1f"; ctx.lineWidth = 3;
+  for (let i = 0; i < 8; i++) { const w = i * Math.PI / 4; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(r * Math.cos(w), r * Math.sin(w)); ctx.stroke();
+    ctx.save(); ctx.rotate(w); ctx.fillStyle = "#a8733a"; ctx.fillRect(r - 9, -5, 10, 10); ctx.restore(); }
+  ctx.fillStyle = "#555"; ctx.beginPath(); ctx.arc(0, 0, 5, 0, 7); ctx.fill(); ctx.restore();
+}
+function zeichnePumpe(ctx, vergleich) {
+  ctx.save();
+  ctx.fillStyle = "#d3e0ec"; ctx.strokeStyle = "#333"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(200, 395, 200, 112, 8); ctx.fill(); ctx.stroke();
+  text(ctx, "Pumpe", 240, 412, { fett: true, groesse: 14 });
+  text(ctx, "Stärke " + fmt(K.U, 1), 240, 432, { groesse: 13, farbe: "#334" });
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(345, 440, 30, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.save(); ctx.translate(345, 440); ctx.rotate(K.dreh * 1.6); ctx.strokeStyle = "#1f5c99"; ctx.lineWidth = 4;
+  for (let i = 0; i < 4; i++) { ctx.rotate(Math.PI / 2); ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(12, 6, 24, 0); ctx.stroke(); }
+  ctx.restore();
+  if (K.U > 0) pfeil(ctx, 214, 462, 296, 462, css("--akzent"), 1.5 + K.U * 0.9, 9 + K.U * 1.2);
+  for (const x of [250, 350]) { ctx.fillStyle = "#6f8aa3"; ctx.fillRect(x - 10, 470, 20, 20); }
+  text(ctx, vergleich ? "Pumpe  ≙ Netzgerät" : "Pumpe treibt das Wasser an", 300, 517, { groesse: 12, farbe: vergleich ? css("--akzent") : "#5a6675", fett: vergleich });
+  ctx.restore();
+}
+function zeichneWasserzaehler(ctx, vergleich) {
+  const x = 80, y = 290; ctx.save();
+  ctx.fillStyle = "#fff"; ctx.strokeStyle = "#333"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 24, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = "#1f5c99"; ctx.lineWidth = 3; const w = -2.2 + 4.4 * Math.min(1, strom() / 0.3);
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 17 * Math.sin(w), y - 17 * Math.cos(w)); ctx.stroke();
+  ctx.fillStyle = "#111"; ctx.fillRect(x + 32, y - 17, 104, 34);
+  text(ctx, fmt(strom() * 10, 1, "L/s"), x + 84, y, { farbe: "#5dff7a", groesse: 18, fett: true });
+  text(ctx, "Wasserzähler", x + 84, y + 30, { groesse: 12, farbe: "#5a6675" });
+  if (vergleich) entspricht(ctx, "Strommesser", x + 84, y + 46);
+  ctx.restore();
+}
+function wasserZeichnen(ctx, vergleich) {
+  zeichneRohre(ctx);
+  zeichneWasser(ctx);
+  for (const x of lampenX()) zeichneWasserrad(ctx, x, 90);
+  text(ctx, K.lampen === 1 ? "Wasserrad" : "Wasserräder", 300, 22, { groesse: 13, fett: true });
+  if (vergleich) entspricht(ctx, K.lampen === 1 ? "Lampe" : "Lampen", 300, 38);
+  zeichneHahn(ctx, vergleich); zeichnePumpe(ctx, vergleich); zeichneWasserzaehler(ctx, vergleich);
+  if (vergleich) { entspricht(ctx, "Kabel voller Elektronen", 300, 150); text(ctx, "Rohre voller Wasser", 300, 134, { groesse: 12, fett: true }); }
+}
+function zeichneKettenglieder(ctx) {
+  ctx.save(); ctx.strokeStyle = "#444"; ctx.lineWidth = 3; ctx.lineJoin = "round"; wegZeichnen(ctx, false); ctx.stroke();
+  for (const [x, y] of [[520, 480], [520, 90], [80, 90], [80, 480]]) {
+    ctx.fillStyle = "#9a9a9a"; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.fill(); ctx.stroke(); }
+  for (let k = 0; k < NE; k++) { const s = K.phase + k * ABST; if (IM_GERAET(s)) continue;
+    const [x, y, g] = punkt(s); const w = Math.atan2(g.y2 - g.y1, g.x2 - g.x1);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(w);
+    ctx.fillStyle = k === 0 ? "#e0a400" : "#707070"; ctx.strokeStyle = "#2a2a2a"; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.roundRect(-8, -4.5, 16, 9, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#ddd"; ctx.beginPath(); ctx.arc(-4, 0, 1.8, 0, 7); ctx.arc(4, 0, 1.8, 0, 7); ctx.fill();
+    ctx.restore(); }
+  ctx.restore();
+}
+function zeichneBremse(ctx, x, y, h) {
+  ctx.save();
+  const r = Math.round(150 + 105 * h), g = Math.round(150 - 60 * h), b = Math.round(150 - 130 * h);
+  ctx.fillStyle = `rgb(${r},${g},${b})`; ctx.strokeStyle = "#333"; ctx.lineWidth = 1.5;
+  ctx.fillRect(x - 26, y - 19, 52, 11); ctx.strokeRect(x - 26, y - 19, 52, 11);
+  ctx.fillRect(x - 26, y + 8, 52, 11); ctx.strokeRect(x - 26, y + 8, 52, 11);
+  ctx.fillStyle = "#555"; ctx.fillRect(x - 4, y - 34, 8, 15); ctx.fillRect(x - 4, y + 19, 8, 15);
+  if (h > 0.02) { ctx.strokeStyle = `rgba(230,81,0,${0.3 + 0.7 * h})`; ctx.lineWidth = 2;
+    for (const dx of [-14, 0, 14]) { ctx.beginPath(); const t = performance.now() / 300;
+      for (let i = 0; i <= 10; i++) { const yy = y - 40 - i * 2.4, xx = x + dx + 3 * Math.sin(i * 0.9 + t + dx); i ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy); }
+      ctx.stroke(); } }
+  ctx.restore();
+}
+function zeichneKurbel(ctx, vergleich) {
+  ctx.save();
+  ctx.fillStyle = "#e4e0d8"; ctx.strokeStyle = "#333"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(200, 395, 200, 112, 8); ctx.fill(); ctx.stroke();
+  text(ctx, "Kurbel", 238, 412, { fett: true, groesse: 14 });
+  text(ctx, "Kraft " + fmt(K.U, 1), 238, 432, { groesse: 13, farbe: "#334" });
+  const cx = 330, cy = 448; ctx.save(); ctx.translate(cx, cy); ctx.rotate(K.dreh * 1.3);
+  ctx.fillStyle = "#9a9a9a"; ctx.beginPath();
+  for (let i = 0; i < 24; i++) { const w = i * Math.PI / 12, rr = i % 2 ? 28 : 32; ctx.lineTo(rr * Math.cos(w), rr * Math.sin(w)); }
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#e4e0d8"; ctx.beginPath(); ctx.arc(0, 0, 18, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = "#333"; ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -40); ctx.stroke();
+  ctx.fillStyle = "#c62828"; ctx.beginPath(); ctx.arc(0, -40, 7, 0, 7); ctx.fill(); ctx.restore();
+  if (K.U > 0) pfeil(ctx, 214, 462, 282, 462, css("--akzent"), 1.5 + K.U * 0.9, 9 + K.U * 1.2);
+  text(ctx, vergleich ? "Kurbel  ≙ Netzgerät" : "Die Kurbel treibt die Kette an", 300, 517, { groesse: 12, farbe: vergleich ? css("--akzent") : "#5a6675", fett: vergleich });
+  ctx.restore();
+}
+function ketteZeichnen(ctx, vergleich) {
+  zeichneKettenglieder(ctx);
+  const hl = helligkeit(); for (const x of lampenX()) zeichneBremse(ctx, x, 90, hl);
+  text(ctx, "Bremse – wird warm", 300, 16, { groesse: 13, fett: true });
+  if (vergleich) { entspricht(ctx, K.lampen === 1 ? "Lampe" : "Lampen", 300, 132);
+    text(ctx, "Kettenglieder", 300, 200, { groesse: 12, fett: true }); entspricht(ctx, "Elektronen", 300, 216); }
+  text(ctx, "Das gelbe Glied markiert eine Stelle der Kette.", 300, 360, { groesse: 12, farbe: "#5a6675" });
+  zeichneKurbel(ctx, vergleich);
+}
+
+function schritt(dt) {
+  const alt = K.phase; K.phase += V_PRO_A * strom() * dt;
+  K.dreh += 18 * strom() * dt;   // Drehwinkel für Wasserrad, Pumpe und Kurbel
+  if (K.zaehlt) { const dz = Math.min(dt, 10 - K.tZ); K.tZ += dz;
+    const neu = alt + V_PRO_A * strom() * dz;
+    // Punkte laufen in Richtung wachsender Wegmarke: Durchgänge an S_A bzw. S_B zählen
+    const n = sG => Math.floor((neu - sG) / ABST) - Math.floor((alt - sG) / ABST);
+    K.nA += n(S_A); K.nB += n(S_B);
+    if (K.tZ >= 10 - 1e-9) { K.tZ = 10; K.zaehlt = false; K.gemessen = true; } }
+}
+function schalterKnopf() { return `<button class="haupt" id="bSchalter">${K.zu ? "⏻ Schalter öffnen" : "⏻ Schalter schließen"}</button>`; }
+function schalterEinrichten() { $("bSchalter").onclick = () => { K.zu = !K.zu; $("bSchalter").textContent = K.zu ? "⏻ Schalter öffnen" : "⏻ Schalter schließen"; }; }
+const lampeText = () => { const hl = helligkeit(); return hl < 0.01 ? "aus" : hl < 0.3 ? "leuchtet schwach" : hl < 0.75 ? "leuchtet mittel" : "leuchtet hell"; };
+
+/* ===================== STATIONEN ===================== */
+const ST = {};
+
+ST.strom = {
+  name: "1 Strom", titel: "Station 1: Was fließt im Stromkreis? (Aufgabe 3)",
+  so: "Schau dir die Kabel genau an. Schließe dann den Schalter. Was passiert mit den Elektronen (blau)?",
+  vorher() { K.U = 6; K.lampen = 1; },
+  steuer() { return `<div class="zeile">${schalterKnopf()}</div>`; },
+  einrichten() { schalterEinrichten(); },
+  zeichnen() { szeneZeichnen({ richtung: true }); },
+  messen() { return `<div>Schalter: <b>${K.zu ? "geschlossen" : "offen"}</b></div>
+      <div>Elektronen: <b>${K.zu ? "fließen" : "stehen still"}</b></div><div>Lampe: <b>${lampeText()}</b></div>`; },
+  saetze: ["Die Elektronen sind schon vorher im {Kabel}.",
+           "Wird der Schalter geschlossen, setzen sich alle Elektronen {gleichzeitig} in Bewegung.",
+           "Sie fließen außen vom {Minuspol} durch die Lampe zum {Pluspol}."],
+  woerter: ["Kabel", "gleichzeitig", "Minuspol", "Pluspol", "nacheinander", "Netzgerät"],
+  merk: "Elektrischer Strom ist die gerichtete Bewegung von Elektronen. Das Netzgerät erzeugt keine Elektronen. Es treibt sie an.",
+};
+
+ST.staerke = {
+  name: "2 Stromstärke", titel: "Station 2: Wie viele Elektronen fließen? (Aufgabe 4)",
+  so: "Schließe den Schalter und starte die Zählung. Zähle 10 Sekunden lang an Zählstelle A (vor der Lampe) und B (hinter der Lampe). Wiederhole mit zwei Lampen.",
+  vorher() { K.U = 6; },
+  steuer() { return `<div class="zeile">${schalterKnopf()}</div>
+      <div class="zeile" style="margin-top:.5em"><button id="bL1">1 Lampe</button><button id="bL2">2 Lampen</button></div>
+      <div class="zeile" style="margin-top:.5em"><button class="haupt" id="bZaehl">▶ 10 Sekunden zählen</button></div>`; },
+  einrichten() { schalterEinrichten();
+    const setz = n => { K.lampen = n; K.zaehlt = false; K.gemessen = false; K.nA = K.nB = 0; K.tZ = 0;
+      $("bL1").classList.toggle("aktiv", n === 1); $("bL2").classList.toggle("aktiv", n === 2); };
+    $("bL1").onclick = () => setz(1); $("bL2").onclick = () => setz(2); setz(K.lampen);
+    $("bZaehl").onclick = () => { K.nA = K.nB = 0; K.tZ = 0; K.zaehlt = true; K.gemessen = false; }; },
+  zeichnen() { szeneZeichnen({ messer: true, zaehlen: true }); },
+  messen() { return `<div>Zeit: <b>${fmt(K.tZ, 1, "s")}</b>${K.zaehlt ? " (zählt …)" : ""}</div>
+      <div>Zählstelle A: <b>${K.gemessen || K.zaehlt ? K.nA : "–"}</b> · Zählstelle B: <b>${K.gemessen || K.zaehlt ? K.nB : "–"}</b></div>
+      <div>Strommesser: <b>${fmt(strom(), 2, "A")}</b></div><div>Lampen: <b>${K.lampen}</b>, ${lampeText()}</div>
+      <div class="klein">Ein Punkt steht für sehr viele Elektronen. Bei 0,3 A fließen in Wirklichkeit etwa
+        1 900 000 000 000 000 000 Elektronen pro Sekunde durch das Kabel.</div>`; },
+  saetze: ["Die Stromstärke gibt an, wie viele {Elektronen} pro Sekunde durch eine Stelle fließen.",
+           "An Zählstelle A und B ist die Anzahl {gleich}. Die Lampe verbraucht keine Elektronen.",
+           "Mit zwei Lampen ist die Stromstärke {kleiner}.",
+           "Die Stromstärke misst man in {Ampere}."],
+  woerter: ["Elektronen", "gleich", "kleiner", "Ampere", "größer", "Volt"],
+  merk: "Stromstärke I: Anzahl der Elektronen pro Sekunde. Einheit: Ampere (A). Sie ist überall im Stromkreis gleich groß.",
+};
+
+ST.spannung = {
+  name: "3 Spannung", titel: "Station 3: Was treibt die Elektronen an? (Aufgabe 5)",
+  so: "Schließe den Schalter und verändere die Spannung am Netzgerät. Öffne danach den Schalter: Was zeigt das Netzgerät jetzt an?",
+  vorher() { K.lampen = 1; },
+  steuer() { return `<div class="zeile">${schalterKnopf()}</div>
+      <div class="regler"><label>Spannung am Netzgerät <span class="wert" id="wU"></span></label>
+      <input type="range" id="rU" min="0" max="6" step="0.5" value="${K.U}"></div>`; },
+  einrichten() { schalterEinrichten(); const zeig = () => { $("wU").textContent = fmt(K.U, 1, "V"); };
+    $("rU").oninput = e => { K.U = +e.target.value; zeig(); }; zeig(); },
+  zeichnen() { szeneZeichnen({ messer: true, antrieb: true }); },
+  messen() { return `<div>Spannung U: <b>${fmt(K.U, 1, "V")}</b></div><div>Stromstärke I: <b>${fmt(strom(), 2, "A")}</b></div>
+      <div>Lampe: <b>${lampeText()}</b></div>`; },
+  saetze: ["Die Spannung ist der {Antrieb} für die Elektronen.",
+           "Je größer die Spannung, desto {größer} ist die Stromstärke und desto heller leuchtet die Lampe.",
+           "Ist der Schalter offen, zeigt das Netzgerät trotzdem eine Spannung an. Es fließt aber {kein} Strom.",
+           "Die Spannung misst man in {Volt}."],
+  woerter: ["Antrieb", "größer", "kein", "Volt", "kleiner", "Ampere"],
+  merk: "Spannung U: Antrieb für die Elektronen. Einheit: Volt (V). Ohne Spannung fließt kein Strom – und ohne geschlossenen Stromkreis auch nicht.",
+};
+
+
+/* ---------- gemeinsame Bedienelemente für die Modell-Stationen ---------- */
+function knopfZu(an, aus) { return `<button class="haupt" id="bZu">${K.zu ? an : aus}</button>`; }
+function knopfZuEinrichten(an, aus) { $("bZu").onclick = () => { K.zu = !K.zu; $("bZu").textContent = K.zu ? an : aus; }; }
+function reglerU(name) { return `<div class="regler"><label>${name} <span class="wert" id="wU"></span></label>
+      <input type="range" id="rU" min="0" max="6" step="0.5" value="${K.U}"></div>`; }
+function reglerUEinrichten() { const z = () => { $("wU").textContent = fmt(K.U, 1); }; $("rU").oninput = e => { K.U = +e.target.value; z(); }; z(); }
+function knopfAnzahl(eins, zwei) { return `<div class="zeile" style="margin-top:.4em"><button id="bL1">${eins}</button><button id="bL2">${zwei}</button></div>`; }
+function knopfAnzahlEinrichten() { const setz = n => { K.lampen = n; $("bL1").classList.toggle("aktiv", n === 1); $("bL2").classList.toggle("aktiv", n === 2); };
+  $("bL1").onclick = () => setz(1); $("bL2").onclick = () => setz(2); setz(K.lampen); }
+function knopfVergleich(S) { return `<div class="zeile" style="margin-top:.4em"><button id="bVgl">${S.vgl ? "Vergleich ausblenden" : "≙ Vergleich mit dem Stromkreis"}</button></div>`; }
+function knopfVergleichEinrichten(S) { $("bVgl").onclick = () => { S.vgl = !S.vgl; $("bVgl").textContent = S.vgl ? "Vergleich ausblenden" : "≙ Vergleich mit dem Stromkreis"; }; }
+
+ST.wasser = {
+  name: "4 Wasser", titel: "Station 4: Das Wassermodell (Aufgabe 6a)", vgl: false,
+  so: "Ein Wasserkreislauf funktioniert ähnlich wie ein Stromkreis. Öffne den Hahn, verändere die Stärke der Pumpe und setze ein zweites Wasserrad ein. Was entspricht welchem Teil des Stromkreises?",
+  vorher() {},
+  steuer() { return `<div class="zeile">${knopfZu("Hahn schließen", "Hahn öffnen")}</div>${reglerU("Stärke der Pumpe")}
+      ${knopfAnzahl("1 Wasserrad", "2 Wasserräder")}`; },
+  einrichten() { knopfZuEinrichten("Hahn schließen", "Hahn öffnen"); reglerUEinrichten(); knopfAnzahlEinrichten(); },
+  zeichnen() { szeneZeichnen({ modell: "wasser", vergleich: this.vgl }); },
+  messen() { return `<div>Hahn: <b>${K.zu ? "offen" : "zu"}</b></div><div>Wasserstrom: <b>${fmt(strom() * 10, 1, "Liter pro Sekunde")}</b></div>
+      <div>Wasserrad: <b>${strom() > 0 ? (helligkeit() > 0.6 ? "dreht sich schnell" : "dreht sich langsam") : "steht still"}</b></div>`; },
+  saetze: ["Netzgerät ≙ {Pumpe}", "Spannung ≙ {Stärke der Pumpe}", "Elektronen ≙ {Wasser}", "Stromstärke ≙ {Wasser pro Sekunde}", "Lampe ≙ {Wasserrad}", "Schalter ≙ {Hahn}"],
+  woerter: ["Pumpe", "Stärke der Pumpe", "Wasser", "Wasser pro Sekunde", "Wasserrad", "Hahn"],
+  merk: "Wassermodell: Pumpe ≙ Netzgerät, Stärke der Pumpe ≙ Spannung, Wasserstrom ≙ Stromstärke, Wasserrad ≙ Lampe, Hahn ≙ Schalter.",
+};
+
+ST.kette = {
+  name: "5 Kette", titel: "Station 5: Das Kettenmodell (Aufgabe 6a)", vgl: false,
+  so: "Stell dir eine Fahrradkette vor, die im Kreis läuft. Drehe die Kurbel, beobachte das gelbe Kettenglied und setze eine zweite Bremse ein. Was entspricht welchem Teil des Stromkreises?",
+  vorher() {},
+  steuer() { return `<div class="zeile">${knopfZu("■ Kurbel anhalten", "▶ Kurbel drehen")}</div>${reglerU("Kraft an der Kurbel")}
+      ${knopfAnzahl("1 Bremse", "2 Bremsen")}`; },
+  einrichten() { knopfZuEinrichten("■ Kurbel anhalten", "▶ Kurbel drehen"); reglerUEinrichten(); knopfAnzahlEinrichten(); },
+  zeichnen() { szeneZeichnen({ modell: "kette", vergleich: this.vgl }); },
+  messen() { return `<div>Kurbel: <b>${K.zu && K.U > 0 ? "dreht" : "steht"}</b></div>
+      <div>Kette: <b>${strom() > 0 ? (helligkeit() > 0.6 ? "läuft schnell" : "läuft langsam") : "steht still"}</b></div>
+      <div>Bremse: <b>${helligkeit() > 0.6 ? "wird heiß" : helligkeit() > 0.02 ? "wird warm" : "bleibt kalt"}</b></div>`; },
+  saetze: ["Netzgerät ≙ {Kurbel}", "Spannung ≙ {Kraft an der Kurbel}", "Elektronen ≙ {Kettenglieder}", "Stromstärke ≙ {Glieder pro Sekunde}", "Lampe ≙ {Bremse}", "Schalter ≙ {Kurbel anhalten}"],
+  woerter: ["Kurbel", "Kraft an der Kurbel", "Kettenglieder", "Glieder pro Sekunde", "Bremse", "Kurbel anhalten"],
+  merk: "Kettenmodell: Die ganze Kette bewegt sich auf einmal, und an jeder Stelle laufen gleich viele Glieder vorbei. Genauso fließen die Elektronen überall gleichzeitig, und die Stromstärke ist überall gleich.",
+};
+
+ST.vergleich = {
+  name: "6 Vergleich", titel: "Station 6: Modelle vergleichen (Aufgabe 6b)", ansicht: "wasser",
+  so: "Schalte zwischen Stromkreis, Wassermodell und Kettenmodell um. Alles hängt zusammen: Schalter, Spannung und Lampen gelten für alle drei.",
+  vorher() {},
+  steuer() { return `<div class="zeile"><button id="aS">Stromkreis</button><button id="aW">Wasser</button><button id="aK">Kette</button></div>
+      <div class="zeile" style="margin-top:.4em">${knopfZu("Schalter öffnen", "Schalter schließen")}</div>${reglerU("Spannung bzw. Antrieb")}
+      ${knopfAnzahl("1 Lampe", "2 Lampen")}`; },
+  einrichten() { knopfZuEinrichten("Schalter öffnen", "Schalter schließen"); reglerUEinrichten(); knopfAnzahlEinrichten();
+    const setz = a => { this.ansicht = a; $("aS").classList.toggle("aktiv", a === "strom"); $("aW").classList.toggle("aktiv", a === "wasser"); $("aK").classList.toggle("aktiv", a === "kette"); };
+    $("aS").onclick = () => setz("strom"); $("aW").onclick = () => setz("wasser"); $("aK").onclick = () => setz("kette"); setz(this.ansicht); },
+  zeichnen() { szeneZeichnen({ modell: this.ansicht, vergleich: true, messer: true, antrieb: true }); },
+  messen() { return `<div class="klein" style="grid-column:1/-1"><table style="width:100%;border-collapse:collapse">
+      <tr><th style="text-align:left">Stromkreis</th><th style="text-align:left">Wassermodell</th><th style="text-align:left">Kettenmodell</th></tr>
+      <tr><td>Netzgerät</td><td>Pumpe</td><td>Kurbel</td></tr><tr><td>Elektronen</td><td>Wasser</td><td>Kettenglieder</td></tr>
+      <tr><td>Lampe</td><td>Wasserrad</td><td>Bremse</td></tr></table></div>`; },
+  saetze: ["Das Kettenmodell zeigt gut: Alle Glieder bewegen sich {gleichzeitig}.", "An jeder Stelle laufen {gleich} viele Glieder vorbei.", "Grenze des Wassermodells: Aus einem offenen Rohr läuft Wasser heraus. Aus einem offenen Kabel fließen {keine} Elektronen heraus.", "Modelle helfen beim Verstehen, stimmen aber nicht in {allem} mit der Wirklichkeit überein."],
+  woerter: ["gleichzeitig", "gleich", "keine", "allem", "nacheinander", "viele"],
+  merk: "Modelle helfen beim Verstehen. Sie stimmen aber nicht in allem mit der Wirklichkeit überein.",
+};
+
+
+/* ---------- Station 7: Das Strom-Spiel (10 Runden, Punkte, Highscore auf diesem Gerät) ---------- */
+const FRAGEN = [
+  ["Was fließt in einem Kabel, wenn Strom fließt?", ["Elektronen", "Protonen", "Atome"]],
+  ["In welcher Einheit misst man die Stromstärke?", ["Ampere", "Volt", "Meter"]],
+  ["In welcher Einheit misst man die Spannung?", ["Volt", "Ampere", "Watt"]],
+  ["Vor der Lampe fließen in 10 s 30 Elektronen. Wie viele sind es hinter der Lampe?", ["30", "weniger als 30", "0"]],
+  ["Der Schalter ist offen, das Netzgerät zeigt 6 V. Wie groß ist die Stromstärke?", ["0 A", "0,3 A", "6 A"]],
+  ["Was entspricht im Wassermodell der Spannung?", ["Stärke der Pumpe", "Wasserrad", "Hahn"]],
+  ["Was entspricht im Kettenmodell den Elektronen?", ["Kettenglieder", "Kurbel", "Bremse"]],
+  ["Die Spannung wird größer. Was passiert mit der Stromstärke?", ["Sie wird größer", "Sie wird kleiner", "Sie bleibt gleich"]],
+  ["Warum leitet Kupfer den Strom?", ["Es hat freie Elektronen", "Es hat freie Protonen", "Es ist schwer"]],
+  ["Woher kommen die Elektronen im Stromkreis?", ["Sie sind schon im Kabel", "Aus dem Netzgerät", "Aus der Lampe"]],
+  ["Eine zweite Lampe wird in den Stromkreis eingebaut. Die Stromstärke …", ["wird kleiner", "wird größer", "bleibt gleich"]],
+  ["In welche Richtung fließen die Elektronen außen im Stromkreis?", ["Vom Minuspol zum Pluspol", "Vom Pluspol zum Minuspol", "Hin und her"]],
+  ["Was trennt im Bandgenerator die Ladung?", ["Die Berührung von Band und Rolle", "Der Funke", "Die Erdung"]],
+  ["Was entspricht im Wassermodell der Lampe?", ["Wasserrad", "Pumpe", "Rohr"]],
+];
+const ZIELE = [[1, 0.10], [1, 0.15], [1, 0.20], [1, 0.25], [1, 0.30], [2, 0.05], [2, 0.10], [2, 0.15]];
+const RUNDEN = 10, ZEIT = 20;
+function hsLesen(sch = "stromspiel-highscore") { try { return JSON.parse(localStorage.getItem(sch) || "[]"); } catch (e) { return []; } }
+function hsSchreiben(l, sch = "stromspiel-highscore") { try { localStorage.setItem(sch, JSON.stringify(l)); } catch (e) {} }
+function umbruch(ctx, t, x, y, breite, zeile, opt) {
+  ctx.save(); ctx.font = `${opt.fett ? "600 " : ""}${fs(opt.groesse)}px ${css("--schrift")}`;
+  const woerter = t.split(" "); let z = "", zeilen = [];
+  for (const w of woerter) { const p = z ? z + " " + w : w; if (ctx.measureText(p).width > breite && z) { zeilen.push(z); z = w; } else z = p; }
+  zeilen.push(z); ctx.restore();
+  zeilen.forEach((zz, i) => text(ctx, zz, x, y + i * zeile, opt)); return zeilen.length;
+}
+const QUIZ = {
+  name: "Quiz", titel: "Quiz",
+  so: "10 Runden: Beantworte Blitzfragen und stelle die Spannung so ein, dass genau die gesuchte Stromstärke fließt. Je schneller du bist, desto mehr Punkte bekommst du.",
+  phase: "start", runde: 0, punkte: 0, rest: ZEIT, liste: [], ergebnis: "", spieler: "",
+  vorher() { K.zu = true; },
+  steuer() { return `<div id="spiel"></div>`; },
+  einrichten() { this.zeigen(); },
+  neu() {
+    const f = mischen(FRAGEN).slice(0, 5).map(q => ({ art: "frage", q: q[0], richtig: q[1][0], antworten: mischen(q[1]) }));
+    const z = mischen(ZIELE).slice(0, 5).map(([n, i]) => ({ art: "ziel", n, i }));
+    this.liste = []; for (let k = 0; k < 5; k++) this.liste.push(f[k], z[k]);
+    this.runde = 0; this.punkte = 0; this.richtigAnz = 0; this.rundeStarten();
+  },
+  rundeStarten() { const R = this.liste[this.runde]; this.phase = "runde"; this.rest = ZEIT; this.ergebnis = "";
+    if (R.art === "ziel") { K.lampen = R.n; K.U = 0; K.zu = true; } this.zeigen(); },
+  auswerten(ok) { const bonus = ok ? Math.round(this.rest * 5) : 0; const p = ok ? 100 + bonus : 0;
+    this.punkte += p; if (ok) this.richtigAnz++;
+    const R = this.liste[this.runde];
+    this.ergebnis = ok ? `<span class="gruen">Richtig! +${p} Punkte</span> (davon ${bonus} Zeitbonus)`
+      : `<span class="rot">Leider nicht.</span> ` + (R.art === "frage" ? `Richtig ist: <b>${R.richtig}</b>.`
+        : `Richtig wären <b>${fmt(R.i * R.n * R_LAMPE, 1, "V")}</b> (${R.n === 1 ? "1 Lampe" : "2 Lampen"}).`);
+    this.phase = "feedback"; this.zeigen(); },
+  weiter() { this.runde++; if (this.runde >= RUNDEN) this.ende(); else this.rundeStarten(); },
+  ende() { this.phase = "ende";
+    const l = hsLesen(); l.push({ n: (ST.spiel.spieler || "Ohne Name").slice(0, 20), p: this.punkte, d: new Date().toLocaleDateString("de-DE") });
+    l.sort((a, b) => b.p - a.p); this.platz = l.findIndex(e => e.p === this.punkte) + 1; hsSchreiben(l.slice(0, 5)); this.zeigen(); },
+  zeigen() {
+    const box = $("spiel"); if (!box) return; const R = this.liste[this.runde];
+    if (this.phase === "start") {
+      box.innerHTML = `<label style="font-weight:600">Dein Name (für die Highscore-Liste)</label>
+        <input id="spName" maxlength="20" value="${this.spieler.replace(/[<>"&]/g, "")}" style="font:inherit;width:100%;padding:.4em;margin:.3em 0 .6em;border:1px solid var(--rand);border-radius:6px">
+        <div class="zeile"><button class="haupt" id="spStart">▶ Spiel starten</button></div>`;
+      $("spName").oninput = e => { this.spieler = e.target.value; };
+      $("spStart").onclick = () => this.neu();
+    } else if (this.phase === "runde" && R.art === "frage") {
+      box.innerHTML = `<p><b>Runde ${this.runde + 1}/${RUNDEN} · Blitzfrage</b></p><p style="font-size:1.1em">${R.q}</p>
+        <div style="display:grid;gap:.4em">${R.antworten.map((a, i) => `<button data-i="${i}">${a}</button>`).join("")}</div>`;
+      box.querySelectorAll("button[data-i]").forEach(b => b.onclick = () => this.auswerten(R.antworten[+b.dataset.i] === R.richtig));
+    } else if (this.phase === "runde") {
+      box.innerHTML = `<p><b>Runde ${this.runde + 1}/${RUNDEN} · Ziel treffen</b></p>
+        <p style="font-size:1.1em">Stelle die Spannung so ein, dass genau <b>${fmt(R.i, 2, "A")}</b> fließen.
+        Im Stromkreis ${R.n === 1 ? "ist <b>1 Lampe</b>" : "sind <b>2 Lampen</b>"}.</p>
+        <p class="klein">Der Strommesser ist abgedeckt. Tipp: Denk an deine Messwerte aus Aufgabe 4 und 5.</p>
+        ${reglerU("Spannung am Netzgerät")}<div class="zeile"><button class="haupt" id="spOk">✓ Einloggen</button></div>`;
+      reglerUEinrichten(); $("wU").textContent = fmt(K.U, 1, "V");
+      $("rU").oninput = e => { K.U = +e.target.value; $("wU").textContent = fmt(K.U, 1, "V"); };
+      $("spOk").onclick = () => this.auswerten(Math.abs(strom() - R.i) < 1e-6);
+    } else if (this.phase === "feedback") {
+      box.innerHTML = `<p><b>Runde ${this.runde + 1}/${RUNDEN}</b></p><p>${this.ergebnis}</p>
+        <div class="zeile"><button class="haupt" id="spWeiter">${this.runde + 1 >= RUNDEN ? "Ergebnis anzeigen" : "Nächste Runde ▶"}</button></div>`;
+      $("spWeiter").onclick = () => this.weiter();
+    } else {
+      box.innerHTML = `<p style="font-size:1.25em"><b>${this.punkte} Punkte</b> (${this.richtigAnz} von ${RUNDEN} richtig)</p>
+        <p><b>Hattest du mehr Punkte als dein Sitznachbar? Probiere es noch einmal!</b></p>
+        <div class="zeile"><button class="haupt" id="spNochmal">↺ Noch einmal spielen</button></div>`;
+      $("spNochmal").onclick = () => this.neu();
+    }
+  },
+  tick(dt) { if (this.phase === "runde") { this.rest -= dt; if (this.rest <= 0) { this.rest = 0; this.auswerten(false); this.ergebnis = `<span class="rot">Die Zeit ist um.</span> ` + this.ergebnis.replace(/^<span class="rot">Leider nicht.<\/span> /, ""); this.zeigen(); } } },
+  zeichnen() {
+    const R = this.liste[this.runde];
+    if ((this.phase === "runde" || this.phase === "feedback") && R && R.art === "ziel") {
+      szeneZeichnen({ messer: this.phase === "feedback", verdeckt: this.phase === "runde" });
+      const { ctx, b, h } = szene; ctx.save(); const k = Math.min(b / VB, h / VH); ctx.translate((b - VB * k) / 2, (h - VH * k) / 2); ctx.scale(k, k);
+      ctx.fillStyle = "rgba(255,255,255,.92)"; ctx.fillRect(170, 140, 240, 125);
+      text(ctx, "Ziel: " + fmt(R.i, 2, "A"), VB / 2, 175, { groesse: 26, fett: true, farbe: css("--akzent") });
+      text(ctx, `Punkte: ${this.punkte}  ·  ${Math.ceil(this.rest)} s`, VB / 2, 215, { groesse: 16, fett: true });
+      ctx.fillStyle = "#e3e8ee"; ctx.fillRect(190, 238, 200, 10);
+      ctx.fillStyle = this.rest > 6 ? css("--gut") : css("--fehler"); ctx.fillRect(190, 238, 200 * this.rest / ZEIT, 10);
+      ctx.restore();
+    } else {
+      const { ctx, b, h } = szene; ctx.save(); ctx.clearRect(0, 0, b, h); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, b, h);
+      const k = Math.min(b / VB, h / VH); ctx.translate((b - VB * k) / 2, (h - VH * k) / 2); ctx.scale(k, k);
+      text(ctx, "⚡ Strom-Quiz", VB / 2, 50, { groesse: 30, fett: true, farbe: css("--akzent") });
+      if (this.phase === "start") {
+        umbruch(ctx, "10 Runden: 5 Blitzfragen und 5-mal die richtige Spannung finden. Pro Runde hast du 20 Sekunden.", VB / 2, 130, 480, 30, { groesse: 18 });
+        text(ctx, "Richtig: 100 Punkte + Zeitbonus", VB / 2, 240, { groesse: 18, fett: true });
+        text(ctx, "Wer schafft die meisten Punkte?", VB / 2, 290, { groesse: 18 });
+      } else if (this.phase === "ende") {
+        text(ctx, `${this.punkte} Punkte`, VB / 2, 160, { groesse: 44, fett: true });
+        text(ctx, this.punkte >= 1500 ? "Strom-Profi!" : this.punkte >= 900 ? "Gut gemacht!" : "Probiere es noch einmal!", VB / 2, 220, { groesse: 22, fett: true, farbe: css("--gut") });
+        if (this.platz && this.platz <= 5) text(ctx, `Platz ${this.platz} auf diesem Gerät`, VB / 2, 260, { groesse: 16 });
+      } else if (R && R.art === "frage") {
+        text(ctx, `Runde ${this.runde + 1} von ${RUNDEN}`, VB / 2, 110, { groesse: 16, farbe: "#5a6675" });
+        umbruch(ctx, R.q, VB / 2, 180, 500, 34, { groesse: 22, fett: true });
+        if (this.phase === "feedback") text(ctx, "Richtig: " + R.richtig, VB / 2, 330, { groesse: 18, farbe: css("--gut"), fett: true });
+      }
+      if (this.phase !== "start" && this.phase !== "ende") this.leiste(ctx);
+      ctx.restore();
+    }
+  },
+  leiste(ctx) { // Punkte und Zeitbalken unten
+    text(ctx, `Punkte: ${this.punkte}`, 40, VH - 60, { aus: "left", groesse: 18, fett: true });
+    ctx.fillStyle = "#e3e8ee"; ctx.fillRect(40, VH - 36, VB - 80, 14);
+    ctx.fillStyle = this.rest > 6 ? css("--gut") : css("--fehler"); ctx.fillRect(40, VH - 36, (VB - 80) * this.rest / ZEIT, 14);
+    text(ctx, `${Math.ceil(this.rest)} s`, VB - 40, VH - 60, { aus: "right", groesse: 18, fett: true });
+  },
+  messen() { const l = hsLesen(); if (!l.length) return `<div class="klein">Noch keine Highscores auf diesem Gerät.</div>`;
+    return `<div style="grid-column:1/-1"><b>Highscore auf diesem Gerät</b><ol style="margin:.3em 0 0 1.2em;padding:0">${l.map(e =>
+      `<li>${e.n.replace(/[<>&]/g, "")}: <b>${e.p}</b> Punkte <span class="klein">(${e.d})</span></li>`).join("")}</ol></div>`; },
+};
+
+
+/* ---------- Station 7, Spiel 1: Lampen-Wächter (Spannung live regeln) ---------- */
+// Ziel: Die Stromstärke 60 s lang im grünen Bereich halten. Die Spannung des Netzgeräts schwankt,
+// Lampen kommen dazu oder fallen weg, der Schalter springt kurz auf. Zu viel Strom: Lampe brennt durch.
+const W = { lauf: false, fertig: false, t: 0, punkte: 0, leben: 3, ziel: 0.2, combo: 1, zone: 0, ueber: 0,
+            drift: 0, einst: 0, msg: "", msgT: 0, naechstes: 6, offenBis: -1, inZone: false, platz: 0 };
+const W_DAUER = 60, W_TOL = 0.02, W_MAX = 0.36;
+const wZiele = n => [0.10, 0.15, 0.20, 0.25, 0.30].filter(i => i * R_LAMPE * n <= 11);
+function wMeldung(t) { W.msg = t; W.msgT = 3.5; }
+function wStart() {
+  Object.assign(W, { lauf: true, fertig: false, t: 0, punkte: 0, leben: 3, ziel: 0.2, combo: 1, zone: 0, ueber: 0,
+    drift: 0, einst: 0, naechstes: 7, offenBis: -1, platz: 0 });
+  K.lampen = 1; K.zu = true; K.U = 0; wMeldung("Los! Stelle die Spannung so ein, dass die Nadel im grünen Bereich steht.");
+}
+function wEinstellen(u) { W.einst = Math.max(0, Math.min(12, Math.round(u * 10) / 10));
+  const r = $("rW"); if (r) r.value = W.einst; const w = $("wW"); if (w) w.textContent = fmt(W.einst, 1, "V"); }
+function wEreignis() {
+  const n = K.lampen, wahl = [];
+  wahl.push("ziel", "ziel"); if (n < 3) wahl.push("dazu"); if (n > 1) wahl.push("weg"); if (W.t > 10) wahl.push("offen");
+  const e = wahl[Math.floor(Math.random() * wahl.length)];
+  if (e === "ziel") { const z = wZiele(n).filter(i => Math.abs(i - W.ziel) > 0.01); W.ziel = z[Math.floor(Math.random() * z.length)];
+    wMeldung(`Neues Ziel: ${fmt(W.ziel, 2, "A")}. Die Lampen sollen ${W.ziel > 0.2 ? "heller" : "dunkler"} leuchten.`); }
+  else if (e === "dazu") { K.lampen++; if (!wZiele(K.lampen).includes(W.ziel)) W.ziel = Math.max(...wZiele(K.lampen));
+    wMeldung("Eine Lampe kommt dazu! Bei gleicher Spannung wird die Stromstärke kleiner."); }
+  else if (e === "weg") { K.lampen--; wMeldung("Eine Lampe wird ausgebaut! Vorsicht: Die Stromstärke steigt."); }
+  else { W.offenBis = W.t + 3; wMeldung("Schalter offen! Die Spannung liegt an, aber es fließt kein Strom."); }
+  W.naechstes = W.t + 5 + Math.random() * 3;
+}
+// Auf dem Handy: Stromkreis und Regler gleichzeitig sichtbar machen
+function wHinsehen() { if (innerWidth < 760) $("szeneKarte").scrollIntoView({ block: "start", behavior: "smooth" }); }
+function wSchritt(dt) {
+  if (!W.lauf) return;
+  W.t += dt; W.msgT -= dt;
+  const amp = 0.5 + 1.3 * W.t / W_DAUER;                                   // Schwankung wird stärker
+  W.drift += (Math.random() - 0.5) * 6 * amp * dt - 0.6 * W.drift * dt;
+  W.drift = Math.max(-amp, Math.min(amp, W.drift));
+  K.U = Math.max(0, W.einst + W.drift);
+  K.zu = !(W.offenBis > W.t);
+  const I = strom();
+  W.inZone = K.zu && Math.abs(I - W.ziel) <= W_TOL;
+  if (W.inZone) { W.zone += dt; W.combo = 1 + Math.min(2, Math.floor(W.zone / 4)); W.punkte += 50 * W.combo * dt; }
+  else { W.zone = 0; W.combo = 1; }
+  if (I > W_MAX) { W.ueber += dt; if (W.ueber > 1.2) { W.leben--; W.ueber = 0; wEinstellen(0);
+      wMeldung("Lampe durchgebrannt! Die Stromstärke war zu groß. Neue Lampe ist drin."); } }
+  else W.ueber = Math.max(0, W.ueber - dt);
+  if (W.t >= W.naechstes) wEreignis();
+  if (W.t >= W_DAUER || W.leben <= 0) wEnde();
+}
+function wEnde() {
+  W.lauf = false; W.fertig = true; W.t = Math.min(W.t, W_DAUER); K.zu = true;
+  const l = hsLesen("lampenwaechter-highscore"); const p = Math.round(W.punkte);
+  l.push({ n: (ST.spiel.spieler || "Ohne Name").slice(0, 20), p, d: new Date().toLocaleDateString("de-DE") });
+  l.sort((a, b) => b.p - a.p); W.platz = l.findIndex(e => e.p === p) + 1; hsSchreiben(l.slice(0, 5), "lampenwaechter-highscore");
+  ST.spiel.zeigen();
+}
+function wZeichnen() {
+  szeneZeichnen({ messer: true });
+  const { ctx, b, h } = szene; ctx.save(); const k = Math.min(b / VB, h / VH); ctx.translate((b - VB * k) / 2, (h - VH * k) / 2); ctx.scale(k, k);
+  ctx.translate(-X0, -Y0);
+  // Anzeige im Inneren des Stromkreises
+  ctx.fillStyle = "rgba(255,255,255,.93)"; ctx.fillRect(112, 112, 376, 150);
+  text(ctx, `⏱ ${Math.max(0, Math.ceil(W_DAUER - W.t))} s`, 125, 130, { aus: "left", groesse: 16, fett: true });
+  text(ctx, `${Math.round(W.punkte)} Punkte`, 300, 130, { groesse: 18, fett: true, farbe: css("--akzent") });
+  text(ctx, "♥".repeat(Math.max(0, W.leben)) + "♡".repeat(3 - Math.max(0, W.leben)), 475, 130, { aus: "right", groesse: 18, farbe: css("--fehler") });
+  // Skala 0 bis 0,40 A
+  const x0 = 135, x1 = 465, y = 185, sx = I => x0 + (x1 - x0) * Math.min(1, I / 0.4);
+  ctx.fillStyle = "#e3e8ee"; ctx.fillRect(x0, y - 10, x1 - x0, 20);
+  ctx.fillStyle = "#ffcdd2"; ctx.fillRect(sx(W_MAX), y - 10, x1 - sx(W_MAX), 20);
+  ctx.fillStyle = "#a5d6a7"; ctx.fillRect(sx(W.ziel - W_TOL), y - 10, sx(W.ziel + W_TOL) - sx(W.ziel - W_TOL), 20);
+  for (const v of [0, 0.1, 0.2, 0.3, 0.4]) text(ctx, fmt(v, 1), sx(v), y + 22, { groesse: 11, farbe: "#5a6675" });
+  const I = strom(); ctx.fillStyle = W.inZone ? css("--gut") : I > W_MAX ? css("--fehler") : "#1b2430";
+  ctx.beginPath(); ctx.moveTo(sx(I), y - 14); ctx.lineTo(sx(I) - 7, y - 26); ctx.lineTo(sx(I) + 7, y - 26); ctx.closePath(); ctx.fill();
+  ctx.fillRect(sx(I) - 1.5, y - 14, 3, 28);
+  text(ctx, `Ziel: ${fmt(W.ziel, 2, "A")}`, 135, 156, { aus: "left", groesse: 14, fett: true, farbe: css("--gut") });
+  if (W.combo > 1) text(ctx, `Combo ×${W.combo}`, 465, 156, { aus: "right", groesse: 14, fett: true, farbe: "#e65100" });
+  if (W.ueber > 0.05 && Math.floor(performance.now() / 200) % 2) text(ctx, "⚠ Zu viel Strom!", 300, 156, { groesse: 15, fett: true, farbe: css("--fehler") });
+  if (W.msgT > 0 && W.msg) umbruch(ctx, W.msg, 300, 232, 350, 18, { groesse: 13, fett: true });
+  if (!W.lauf) { ctx.fillStyle = "#fff"; ctx.fillRect(112, 112, 376, 150);
+    if (W.fertig) { text(ctx, `${Math.round(W.punkte)} Punkte`, 300, 160, { groesse: 34, fett: true, farbe: css("--akzent") });
+      text(ctx, W.leben <= 0 ? "Alle Lampen durchgebrannt!" : "Zeit um!", 300, 205, { groesse: 16, fett: true });
+      if (W.platz && W.platz <= 5) text(ctx, `Platz ${W.platz} auf diesem Gerät`, 300, 235, { groesse: 14 }); }
+    else { text(ctx, "💡 Lampen-Wächter", 300, 150, { groesse: 26, fett: true, farbe: css("--akzent") });
+      umbruch(ctx, "Halte die Stromstärke im grünen Bereich. Regle dazu die Spannung.", 300, 195, 340, 22, { groesse: 15 }); } }
+  ctx.restore();
+}
+
+ST.spiel = {
+  name: "7 Spiel", titel: "Station 7: Spiele (Aufgabe 7)", modus: "waechter", spieler: "",
+  so: "Lampen-Wächter: Regle die Spannung so, dass die Stromstärke im grünen Bereich bleibt. Strom-Quiz: 10 Runden Blitzfragen und Ziel-Spannungen. Wer schafft den Highscore?",
+  vorher() { K.zu = true; if (this.modus === "waechter" && !W.lauf) { K.lampen = 1; K.U = 0; } },
+  nachher() { W.lauf = false; W.fertig = false; QUIZ.phase = "start"; document.body.classList.remove("spielLauf"); K.lampen = 1; K.zu = true; },
+  steuer() { return `<div class="spKopf"><label style="font-weight:600">Dein Name (für die Highscore-Liste)</label>
+      <input id="spName" maxlength="20" value="${this.spieler.replace(/[<>"&]/g, "")}" style="font:inherit;width:100%;padding:.4em;margin:.3em 0 .5em;border:1px solid var(--rand);border-radius:6px">
+      <div class="zeile"><button id="mW">💡 Lampen-Wächter</button><button id="mQ">⚡ Strom-Quiz</button></div></div><div id="spiel" style="margin-top:.6em"></div>`; },
+  einrichten() { $("spName").oninput = e => { this.spieler = e.target.value; };
+    $("mW").onclick = () => { W.lauf = false; QUIZ.phase = "start"; this.modus = "waechter"; this.zeigen(); };
+    $("mQ").onclick = () => { W.lauf = false; W.fertig = false; this.modus = "quiz"; QUIZ.phase = "start"; this.zeigen(); };
+    this.zeigen(); },
+  zeigen() {
+    $("mW").classList.toggle("aktiv", this.modus === "waechter"); $("mQ").classList.toggle("aktiv", this.modus === "quiz");
+    if (this.modus === "quiz") {
+      if (QUIZ.phase === "start") { $("spiel").innerHTML = `<div class="zeile"><button class="haupt" id="spStart">▶ Quiz starten</button></div>`;
+        $("spStart").onclick = () => QUIZ.neu(); }
+      else QUIZ.zeigen();
+      return; }
+    const box = $("spiel"); document.body.classList.toggle("spielLauf", W.lauf);
+    if (W.lauf) {
+      box.innerHTML = `<div class="regler"><label>Spannung einstellen <span class="wert" id="wW">${fmt(W.einst, 1, "V")}</span></label>
+        <input type="range" id="rW" min="0" max="12" step="0.1" value="${W.einst}"></div>
+        <div class="zeile"><button id="wM" style="flex:1">− 0,5 V</button><button id="wP" style="flex:1">+ 0,5 V</button></div>
+        <p class="klein">Tipp: Mehr Lampen brauchen mehr Spannung. Achtung, die Spannung des Netzgeräts schwankt!</p>`;
+      $("rW").oninput = e => wEinstellen(+e.target.value);
+      $("wM").onclick = () => wEinstellen(W.einst - 0.5); $("wP").onclick = () => wEinstellen(W.einst + 0.5);
+    } else if (W.fertig) {
+      box.innerHTML = `<p style="font-size:1.25em"><b>${Math.round(W.punkte)} Punkte</b></p>
+        <p><b>Hattest du mehr Punkte als dein Sitznachbar? Probiere es noch einmal!</b></p>
+        <p class="klein">Trage deine Punktzahl in Aufgabe 7 auf dem Arbeitsblatt ein.</p>
+        <div class="zeile"><button class="haupt" id="wStart">↺ Noch einmal spielen</button></div>`;
+      $("wStart").onclick = () => { wStart(); this.zeigen(); wHinsehen(); };
+    } else {
+      box.innerHTML = `<p>60 Sekunden, 3 Leben. Halte die Nadel im <b class="gruen">grünen Bereich</b>. Je länger am Stück, desto höher die Combo.
+        Bei zu viel Strom brennt eine Lampe durch.</p><div class="zeile"><button class="haupt" id="wStart">▶ Spiel starten</button></div>`;
+      $("wStart").onclick = () => { wStart(); this.zeigen(); wHinsehen(); };
+    }
+  },
+  tick(dt) { if (this.modus === "quiz") QUIZ.tick(dt); else { const war = W.lauf; wSchritt(dt); if (war && !W.lauf) this.zeigen(); } },
+  zeichnen() { if (this.modus === "quiz") QUIZ.zeichnen(); else wZeichnen(); },
+  messen() { const sch = this.modus === "quiz" ? "stromspiel-highscore" : "lampenwaechter-highscore"; const l = hsLesen(sch);
+    const titel = this.modus === "quiz" ? "Strom-Quiz" : "Lampen-Wächter";
+    if (!l.length) return `<div class="klein">Noch keine Highscores für ${titel} auf diesem Gerät.</div>`;
+    return `<div style="grid-column:1/-1"><b>Highscore ${titel} (dieses Gerät)</b><ol style="margin:.3em 0 0 1.2em;padding:0">${l.map(e =>
+      `<li>${String(e.n).replace(/[<>&]/g, "")}: <b>${e.p}</b> Punkte <span class="klein">(${e.d})</span></li>`).join("")}</ol></div>`; },
+};
+
+/* ===================== STEUERUNG ===================== */
+const REIHE = ["strom", "staerke", "spannung", "wasser", "kette", "vergleich", "spiel"];
+let akt = "strom";
+const mischen = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(p => p[1]);
+function stationZeigen(id) {
+  if (akt && akt !== id && ST[akt].nachher) ST[akt].nachher();
+  akt = id; const S = ST[id]; K.zaehlt = false; K.gemessen = false; K.nA = K.nB = 0; K.tZ = 0; S.vorher();
+  for (const k of $("tabs").children) k.classList.toggle("aktiv", k.dataset.id === id);
+  $("stTitel").textContent = S.titel; $("stSo").textContent = S.so; $("stSteuer").innerHTML = S.steuer(); S.einrichten();
+  $("stFrage").style.display = S.saetze ? "" : "none";
+  if (!S.saetze) { $("btnWeiter").disabled = true; return; }
+  $("stFrage").innerHTML = `<b>Lückentext</b> <span class="klein">(genauso auf dem Arbeitsblatt)</span>` + S.saetze.map(s => `<p class="satz">${s.replace(/\{([^}]+)\}/g, (m, w) =>
+      `<select class="luecke" data-l="${w}"><option value="">…</option>${mischen(S.woerter).map(o => `<option>${o}</option>`).join("")}</select>`)}</p>`).join("") +
+    `<div class="zeile"><button class="haupt" id="bPruef">✓ Prüfen</button><button id="bLoes">Lösung zeigen</button></div>
+     <p id="erg"></p><div class="merk" id="merk"><b>Merke:</b> ${S.merk}</div>`;
+  const pruef = zeigen => { let g = 0, a = 0;
+    document.querySelectorAll("#stFrage select").forEach(s => { a++; if (zeigen) s.value = s.dataset.l; const ok = s.value === s.dataset.l; ok && g++;
+      s.classList.toggle("richtig", ok); s.classList.toggle("falsch", !ok); });
+    $("erg").innerHTML = g === a ? `<span class="gruen">Alles richtig!</span>` : `<b>${g} von ${a} richtig.</b> Probiere es in der Simulation noch einmal aus.`;
+    $("merk").classList.toggle("an", g === a); };
+  $("bPruef").onclick = () => pruef(false); $("bLoes").onclick = () => pruef(true);
+  document.querySelectorAll("#stFrage select").forEach(s => s.addEventListener("input", () => s.classList.remove("richtig", "falsch")));
+  $("btnWeiter").disabled = REIHE.indexOf(id) === REIHE.length - 1;
+}
+for (const id of REIHE) { const k = document.createElement("button"); k.textContent = ST[id].name; k.dataset.id = id;
+  k.onclick = () => stationZeigen(id); $("tabs").appendChild(k); }
+$("btnWeiter").onclick = () => { stationZeigen(REIHE[REIHE.indexOf(akt) + 1]); $("tabsKarte").scrollIntoView({ behavior: "smooth" }); };
+
+// Schalter auch durch Tippen auf die Zeichnung (rechte Seite)
+$("szene").addEventListener("pointerdown", e => { const r = $("szene").getBoundingClientRect();
+  const k = Math.min(r.width / VB, r.height / VH), x = (e.clientX - r.left - (r.width - VB * k) / 2) / k + X0, y = (e.clientY - r.top - (r.height - VH * k) / 2) / k + Y0;
+  if (x > 490 && x < 590 && y > 220 && y < 360) { const k2 = $("bSchalter") || $("bZu"); if (k2) k2.click(); } });
+
+$("btnVoll").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+$("btnGross").onclick = () => { document.body.classList.toggle("gross"); $("btnGross").classList.toggle("aktiv"); };
+document.addEventListener("keydown", e => { if (["INPUT", "SELECT"].includes(e.target.tagName)) return;
+  const k = e.key.toLowerCase(); if ("1234567".includes(k) && k) stationZeigen(REIHE[+k - 1]);
+  else if (k === " ") { const k2 = $("bSchalter") || $("bZu"); if (k2) { e.preventDefault(); k2.click(); } }
+  else if (k === "g") $("btnGross").click(); else if (k === "f") $("btnVoll").click(); });
+
+$("infoText").innerHTML = `<p>Stromkreis aus Netzgerät, Schalter und Glühlampe. Die blauen Punkte sind Elektronen; ein Punkt steht für sehr viele.
+  Die Kabel sind immer voller Elektronen – das Netzgerät erzeugt keine, es treibt sie nur an.</p><ul>
+  <li><b>Richtung:</b> Elektronen fließen außen vom Minus- zum Pluspol (technische Stromrichtung umgekehrt).</li>
+  <li><b>Modell:</b> Die Lampe hat einen festen Widerstand von 20 Ω (6 V → 0,30 A). Echte Glühlampen sind nicht ohmsch; für „mehr Spannung, mehr Strom“ reicht das Modell.</li>
+  <li><b>Zählen:</b> Bei 0,30 A laufen in 10 s genau 30 Punkte durch jede Zählstelle, bei 2 Lampen (0,15 A) 15 Punkte – an A und B immer gleich viele.</li>
+  <li><b>Geschwindigkeit:</b> Die Bewegung ist stark übertrieben. In Wirklichkeit driften Elektronen mit weniger als 1 mm/s; die Lampe leuchtet sofort, weil alle gleichzeitig losgehen.</li>
+  <li><b>Modelle:</b> Wasser- und Kettenmodell laufen mit denselben Werten wie der Stromkreis (Stärke der Pumpe bzw. Kraft an der Kurbel = Spannung, Wasserrad bzw. Bremse = Lampe). Station 6 zeigt alle drei umschaltbar und nennt eine Grenze des Wassermodells.</li>
+  <li><b>Lampen-Wächter (Station 7):</b> 60 s, 3 Leben. Die Spannung des Netzgeräts schwankt immer stärker, alle 5–8 s kommt ein Ereignis (neue Ziel-Stromstärke, Lampe dazu/weg, Schalter 3 s offen). Punkte gibt es nur, solange die Stromstärke höchstens 0,02 A vom Ziel abweicht (50 Punkte/s, Combo bis ×3). Über 0,36 A brennt nach gut einer Sekunde eine Lampe durch.</li>
+  <li><b>Strom-Quiz (Station 7):</b> 10 Runden (5 Blitzfragen, 5-mal Spannung für eine Ziel-Stromstärke finden, Strommesser abgedeckt), je 20 s; richtig = 100 Punkte + 5 Punkte je Restsekunde, höchstens 2000. Die Highscore-Liste (Top 5) wird nur auf dem jeweiligen Handy gespeichert; zum Vergleich in der Klasse tragen die Schüler ihre Punktzahl in Aufgabe 7 ein.</li>
+  <li><b>Spannung ohne Strom:</b> Bei offenem Schalter zeigt das Netzgerät weiter seine Spannung, der Strommesser aber 0 A.</li></ul>`;
+
+/* ===================== SCHLEIFE ===================== */
+let tAlt = performance.now();
+function tick(t) {
+  const dt = Math.min(0.05, (t - tAlt) / 1000); tAlt = t;
+  schritt(dt); ST[akt].tick && ST[akt].tick(dt); ST[akt].zeichnen();
+  const m = ST[akt].messen(); if ($("stMess").innerHTML !== m) $("stMess").innerHTML = m;
+  requestAnimationFrame(tick);
+}
+stationZeigen("strom");
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
